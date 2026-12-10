@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-# docker run -dit --name registry --restart always -p 5000:5000 registry
+# docker run -dit --name registry --restart always -p 5000:5000 registry:3
 
-# docker run -dit --name registry --restart always -p 5000:5000 --env REGISTRY_VALIDATION_MANIFESTS_URLS_ALLOW='["^.*$"]' --env REGISTRY_VALIDATION_MANIFESTS_URLS_DENY='[]' registry
+# docker run -dit --name registry --restart always -p 5000:5000 --env REGISTRY_VALIDATION_MANIFESTS_URLS_ALLOW='["^.*$"]' --env REGISTRY_VALIDATION_MANIFESTS_URLS_DENY='[]' registry:3
 
 image="${1:-hello-world:latest}"
 registry='docker.io'
@@ -53,6 +53,8 @@ export BASHBREW_ARCH_NAMESPACES
 
 export DOCKERHUB_PUBLIC_PROXY=https://bogus.example.com # unnecessary for pushing to localhost
 
-./put-multiarch.sh --dry-run --insecure "$target/library/$image"
+dir="$(dirname "$BASH_SOURCE")"
 
-exec ./put-multiarch.sh --insecure "$target/library/$image"
+"$dir/put-multiarch.sh" --dry-run --insecure "$target/library/$image"
+
+exec "$dir/put-multiarch.sh" --insecure "$target/library/$image"

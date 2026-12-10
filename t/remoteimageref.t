@@ -496,6 +496,25 @@ for my $testcase (@distributionNormalizeRefTestcases) {
 
 # TODO consider scraping https://github.com/containerd/containerd/blob/7acdb16882080edbe939997e8ed09d7ef3a02cc6/reference/reference_test.go too
 
+# Perl's "$" and "\w" are looser than the Go regexps we're modeling (trailing newlines, Unicode "word" characters), so make sure we stay strict
+my %invalidTianonTestcases = (
+	'trailing newline (name)' =>       "foo\n",
+	'trailing newline (tag)' =>        "foo:bar\n",
+	'trailing newline (digest)' =>     'foo@sha256:' . ('f' x 64) . "\n",
+	'non-ASCII tag (e-acute)' =>       "foo:b\x{e9}",
+	'non-ASCII tag (Arabic-Indic)' =>  "foo:b\x{661}",
+	'non-ASCII digest (fullwidth)' =>  'foo@sha256:' . ("\x{ff21}" x 64),
+	'sha384 digest' =>                 'foo@sha384:' . ('f' x 96),
+	'uppercase digest hex' =>          'foo@sha256:' . ('F' x 64),
+	'sha256 digest too short' =>       'foo@sha256:' . ('f' x 63),
+	'sha512 digest too short' =>       'foo@sha512:' . ('f' x 64),
+);
+for my $name (sort keys %invalidTianonTestcases) {
+	ok !eval { Bashbrew::RemoteImageRef->new($invalidTianonTestcases{$name}); 1 }, "invalid reference: $name";
+}
+is(Bashbrew::RemoteImageRef->new('foo:b_AR.9-z')->tag, 'b_AR.9-z', 'tags may contain uppercase letters, underscores, dots, and dashes');
+is(Bashbrew::RemoteImageRef->new('foo@sha512:' . ('f' x 128))->digest, 'sha512:' . ('f' x 128), 'sha512 digests are fine');
+
 # test/verify "clone"
 my $input = 'reg1.example.com/foo/bar:baz';
 my $orig = Bashbrew::RemoteImageRef->new($input);
