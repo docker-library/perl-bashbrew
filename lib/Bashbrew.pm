@@ -45,11 +45,16 @@ sub arch_to_platform ($arch) {
 # https://metacpan.org/pod/Mojo::IOLoop#subprocess
 # https://metacpan.org/pod/IO::Async::Process
 # (likely not worth it, given how quickly it typically completes)
-sub bashbrew (@) {
-	open my $fh, '-|', 'bashbrew', @_ or die "failed to run 'bashbrew': $!";
-	local $/;
-	my $output = <$fh>;
-	close $fh or die "failed to close 'bashbrew'";
+sub bashbrew (@args) {
+	open my $fh, '-|', 'bashbrew', @args or die "failed to run 'bashbrew': $!";
+	my $output = do {
+		local $/; # slurp (scoped to just the read, because "chomp" does nothing while this is undef)
+		<$fh> // '';
+	};
+	if (!close $fh) {
+		my $status = $? & 127 ? 'signal ' . ($? & 127) : 'exit status ' . ($? >> 8);
+		die "'bashbrew @args' failed ($status)" . ($! ? ": $!" : '');
+	}
 	chomp $output;
 	return $output;
 }

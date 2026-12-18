@@ -1,6 +1,8 @@
 package Bashbrew::RemoteImageRef;
 use Mojo::Base -base, -signatures;
 
+use Bashbrew::Digest qw( digest_parse );
+
 # this is modeled after Mojo::URL, but specifically for Docker image references ("perl:5.28", "quay.io/coreos/clair", "bash@sha256:xxx", etc)
 
 use overload '""' => sub { shift->to_string }, fallback => 1;
@@ -12,8 +14,9 @@ my $separatorRegexp = qr{ [._] | __ | [-]+ }x;
 my $nameComponentRegexp = qr{ $alphaNumericRegexp (?: $separatorRegexp $alphaNumericRegexp )* }x;
 my $domainComponentRegexp = qr{ [a-zA-Z0-9] | [a-zA-Z0-9] [a-zA-Z0-9-]* [a-zA-Z0-9] }x;
 my $domainRegexp = qr{ $domainComponentRegexp (?: [.] $domainComponentRegexp )* (?: [:] [0-9]+ )? }x;
-my $tagRegexp = qr{ [\w] [\w.-]{0,127} }x;
-my $digestRegexp = qr{ [A-Za-z] [A-Za-z0-9]* (?: [-_+.] [A-Za-z] [A-Za-z0-9]* )* [:] [[:xdigit:]]{32,} }x;
+# (explicit character classes instead of "\w" and "[[:xdigit:]]" because those are Unicode-aware in Perl, but not in the Go regexps we're modeling)
+my $tagRegexp = qr{ [0-9a-zA-Z_] [0-9a-zA-Z_.-]{0,127} }x;
+my $digestRegexp = qr{ [A-Za-z] [A-Za-z0-9]* (?: [-_+.] [A-Za-z] [A-Za-z0-9]* )* [:] [0-9a-fA-F]{32,} }x;
 my $referenceRegexp = qr{
 	^
 	(
@@ -22,22 +25,11 @@ my $referenceRegexp = qr{
 	)
 	(?: [:] ($tagRegexp) )?
 	(?: [@] ($digestRegexp) )?
-	$
+	\z
 }x;
 
 # https://github.com/docker/distribution/blob/411d6bcfd2580d7ebe6e346359fa16aceec109d5/reference/reference.go#L37
 my $nameTotalLengthMax = 255;
-
-# https://github.com/opencontainers/go-digest/blob/ac19fd6e7483ff933754af248d80be865e543d22/algorithm.go#L55-L61
-my $allowedDigestsRegexp = qr{
-	^(?:
-		sha256:[a-f0-9]{64}
-		|
-		sha384:[a-f0-9]{96}
-		|
-		sha512:[a-f0-9]{128}
-	)$
-}x;
 
 our $DOCKER_HOST = 'docker.io';
 our $DOCKER_ORG = 'library';
@@ -59,7 +51,7 @@ sub parse ($self, $ref) {
 	die "'$ref' is not a valid Docker image reference (does not match '$referenceRegexp')" unless $ref =~ $referenceRegexp;
 	my ($name, $host, $repo, $tag, $digest) = ($1, $2, $3, $4, $5);
 	die "'$name' is too long" if length($name) > $nameTotalLengthMax;
-	die "'$digest' is not a valid digest (does not match '$allowedDigestsRegexp')" if $digest and $digest !~ $allowedDigestsRegexp;
+	digest_parse($digest) if defined $digest; # dies if the digest is malformed or uses an unsupported algorithm
 
 	# https://github.com/docker/distribution/blob/411d6bcfd2580d7ebe6e346359fa16aceec109d5/reference/normalize.go#L92-L93
 	if ($host && (index($name, '/') == -1 || (index($host, '.') == -1 && index($host, ':') == -1 && $host ne 'localhost'))) {

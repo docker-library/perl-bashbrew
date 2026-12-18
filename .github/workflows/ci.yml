@@ -10,6 +10,9 @@ defaults:
   run:
     shell: 'bash -Eeuo pipefail -x {0}'
 
+permissions:
+  contents: read
+
 jobs:
   test:
     name: Test
@@ -24,7 +27,7 @@ jobs:
           export BASHBREW_LIBRARY="$PWD/oi/library"
           echo "BASHBREW_LIBRARY=$BASHBREW_LIBRARY" >> "$GITHUB_ENV"
           bashbrew from hello-world:latest > /dev/null
-      - run: docker run -dit --name registry --restart always -p 5000:5000 --env REGISTRY_VALIDATION_MANIFESTS_URLS_ALLOW='["^.*$"]' --env REGISTRY_VALIDATION_MANIFESTS_URLS_DENY='[]' registry
+      - run: docker run -dit --name registry -p 5000:5000 --env REGISTRY_VALIDATION_MANIFESTS_URLS_ALLOW='["^.*$"]' --env REGISTRY_VALIDATION_MANIFESTS_URLS_DENY='[]' registry:3
       - run: ./test-localhost.sh hello-world:latest # includes Windows images
       - run: ./test-localhost.sh hello-world:nanoserver-ltsc2022 # forces an "os.version from the config blob" lookup
       - run: ./test-localhost.sh busybox:latest # includes three separate "linux/arm" variants
